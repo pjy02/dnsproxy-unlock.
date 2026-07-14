@@ -219,13 +219,22 @@ sudo dnsproxy-unlock timer enable
 项目包含两条工作流：
 
 - `CI`：格式、单元测试、race test、vet、Bash 检查和五种架构交叉编译。
-- `Release`：推送 `v*` 标签后，使用 GoReleaser 构建并发布到 GitHub Releases。
+- `Release`：在 GitHub Actions 页面手动输入版本号后，使用 GoReleaser 构建并发布到 GitHub Releases。
 
-发布示例：
+发布步骤：
+
+1. 打开仓库的 `Actions` 页面。
+2. 在左侧选择 `Release`。
+3. 点击 `Run workflow`。
+4. 输入版本号，例如 `v2.0.0` 或 `2.0.0`。
+5. 点击绿色的 `Run workflow` 按钮。
+
+工作流会校验版本号，在默认分支当前提交上创建对应标签，然后完成测试、跨架构编译和 Release 发布。带 `-rc.1`、`-beta.1` 等后缀的版本会自动标记为预发布。
+
+也可以使用 GitHub CLI 手动触发：
 
 ```bash
-git tag -a v2.0.0 -m "dnsproxy-unlock v2.0.0"
-git push origin v2.0.0
+gh workflow run release.yml --ref main -f version=v2.0.0
 ```
 
 Release 会包含多架构 tar.gz、`checksums.txt`、SBOM、安装脚本和 GitHub Artifact Attestation。

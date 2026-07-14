@@ -62,10 +62,11 @@ release:
   github:
     owner: pjy02
     name: dnsproxy-unlock
+  target_commitish: "{{ .Commit }}"
+  replace_existing_artifacts: true
   prerelease: auto
   mode: replace
   header: |
     ## dnsproxy-unlock {{ .Tag }}
 
     请使用 `checksums.txt` 验证下载文件，或使用项目一键安装脚本。
-
