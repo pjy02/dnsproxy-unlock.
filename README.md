@@ -1,434 +1,257 @@
 # dnsproxy-unlock
 
-基于 AdGuard dnsproxy 的在线规则 DNS 分流解锁脚本。
+基于 AdGuard dnsproxy 的 DNS 分流解锁管理工具。项目使用 Go 实现核心管理程序，支持一键安装、分级中文菜单、完整命令行、在线 Clash 规则转换、systemd 服务、系统 DNS 安全接管、自动更新和失败回滚。
 
-脚本会自动安装和配置 `dnsproxy`，并从在线 Clash 规则源拉取域名规则，将 `DOMAIN` / `DOMAIN-SUFFIX` 规则转换为 AdGuard dnsproxy 支持的上游分流格式：
+> 本项目不提供解锁 DNS。实际效果取决于你配置的 DNS / DoH 服务商。
 
-```txt
-[/example.com/]https://your-unlock-dns/doh
-```
-
-适合用于按域名将 YouTube、Netflix、ChatGPT、Claude、Gemini 等服务的 DNS 查询转发到指定解锁 DNS / DoH，上游规则可在线更新，不需要在本地手动维护大量域名列表。
-
----
-
-## 功能特点
-
-- 自动安装 / 更新 AdGuard dnsproxy
-- 支持在线规则源
-- 支持 Clash `.list` 规则转换
-- 支持 `DOMAIN` / `DOMAIN-SUFFIX`
-- 自动忽略 `IP-CIDR`、`IP-CIDR6`、`DOMAIN-KEYWORD` 等不适合 dnsproxy 的规则
-- 支持自定义规则链接
-- 支持自定义解锁 DNS / DoH 上游
-- 支持普通 IPv4 DNS，例如 `1.1.1.1`
-- 支持 DoH / DoT / DoQ / TCP DNS / UDP DNS
-- 支持 systemd 开机自启
-- 支持 systemd timer 自动更新规则
-- 支持测试 DNS 解析
-- 支持卸载和恢复系统 DNS
-
----
-
-## 推荐获取解锁 DNS
-
-本脚本不内置任何默认解锁 DNS / DoH。
-
-请自行从 DNS 解锁服务商获取解锁上游地址。
-
-推荐平台：
-
-```txt
-https://dns.akile.ai/
-https://gaidns.com/
-```
-
-支持输入的上游格式示例：
-
-```txt
-https://example.com/doh
-1.2.3.4
-1.2.3.4:53
-tls://example.com
-quic://example.com
-tcp://1.2.3.4
-udp://1.2.3.4
-```
-
-注意：
-
-```txt
-1.1.1.1、8.8.8.8 这类普通公共 DNS 可以作为 dnsproxy 上游，
-但它们不是解锁 DNS，不能用于流媒体解锁。
-```
-
----
-
-## 一键下载并运行
-
-推荐使用下面命令下载脚本并运行：
+## 一键安装
 
 ```bash
-curl -fsSL -o dnsproxy-unlock.sh https://raw.githubusercontent.com/pjy02/dnsproxy-unlock/refs/heads/main/dnsproxy-unlock.sh && chmod +x dnsproxy-unlock.sh && sudo ./dnsproxy-unlock.sh
+curl -fsSL https://raw.githubusercontent.com/pjy02/dnsproxy-unlock/main/install.sh | sudo bash
 ```
 
-或者使用 `wget`：
+安装指定版本：
 
 ```bash
-wget -O dnsproxy-unlock.sh https://raw.githubusercontent.com/pjy02/dnsproxy-unlock/refs/heads/main/dnsproxy-unlock.sh && chmod +x dnsproxy-unlock.sh && sudo ./dnsproxy-unlock.sh
+curl -fsSL https://raw.githubusercontent.com/pjy02/dnsproxy-unlock/main/install.sh \
+  | sudo bash -s -- --version v2.0.0
 ```
 
----
+只安装程序、不立即进入配置向导：
 
-## 使用流程
-
-首次使用建议按这个顺序操作：
-
-```txt
-1. 安装 / 更新 dnsproxy
-3. 在线规则分组管理
-   -> 选择内置规则分组（可多选）
-   -> 选择 YouTube
-   -> 输入你的解锁 DNS / DoH
-4. 一键应用（更新规则+启动服务+应用系统DNS）
-8. 测试域名解析
+```bash
+curl -fsSL https://raw.githubusercontent.com/pjy02/dnsproxy-unlock/main/install.sh \
+  | sudo bash -s -- --no-setup
 ```
 
----
+没有 `curl` 时也可以使用：
 
-## 快速说明
-
-运行脚本后会看到菜单，主页会实时显示你机器的实际当前状态（dnsproxy 是否安装 / 是否运行 / 系统是否使用 dnsproxy 作为解析器）：
-
-```txt
-AdGuard dnsproxy 在线规则 DNS 分流解锁脚本
-
-当前状态：安装=已安装 / 运行=运行中 / DNS模式=外部DNS(1.1.1.1)
-
-1. 安装 / 更新 dnsproxy
-2. 配置普通默认 DNS
-3. 在线规则分组管理
-4. 一键应用（更新规则+启动服务+应用系统DNS）
-5. 启动 / 重启 dnsproxy
-6. 停止 dnsproxy
-7. 恢复系统 DNS 备份
-8. 测试域名解析
-9. 查看状态
-10. 查看日志
-11. 预览生成的 upstream 规则
-12. 查看被忽略的规则
-13. 启用规则自动更新
-14. 禁用规则自动更新
-15. 卸载 dnsproxy
-0. 退出
+```bash
+wget -qO- https://raw.githubusercontent.com/pjy02/dnsproxy-unlock/main/install.sh | sudo bash
 ```
 
----
+安装完成后运行：
 
-## 添加在线规则分组
-
-进入菜单：
-
-```txt
-3. 在线规则分组管理
+```bash
+sudo dnsproxy-unlock
 ```
 
-可以选择：
+## 系统要求
 
-```txt
-1. 选择内置规则分组（支持多选/全选）
-2. 添加自定义分组（可自动推导 URL）
-3. 删除规则分组
-4. 一键应用（更新规则+启动服务+应用系统DNS）
+- Linux
+- systemd
+- root 权限
+- `curl` 或 `wget`、`tar` 和 SHA256 工具
+- amd64、arm64、386、armv6 或 armv7
+
+程序本身是静态单文件，不需要在服务器安装 Go、Python 或 Node.js。
+
+## 主要功能
+
+- 自动安装、更新和回滚 AdGuard dnsproxy
+- GitHub Release SHA256 校验
+- 美观的分级中文管理菜单
+- 同一能力同时提供交互菜单和非交互 CLI
+- 普通默认 DNS 与 Bootstrap DNS 独立配置
+- 自定义 DoH、DoT、DoQ、H3、DNS Stamp、TCP、UDP 上游
+- AKile DNS 和 GaiDNS 候选配置与测速
+- YouTube、Netflix、Disney、TikTok、Telegram、OpenAI、Claude、Gemini、Spotify、Bahamut 内置规则
+- 自定义 Clash 规则源
+- 自定义分组可按名称自动推导 blackmatrix7 规则 URL
+- 转换 `DOMAIN` 和 `DOMAIN-SUFFIX`
+- 支持带引号的 YAML rule-provider 行
+- 记录忽略规则和冲突域名
+- 每个规则分组独立保存 last-known-good 缓存
+- 部分规则源失败时沿用该分组旧缓存
+- 空规则不会覆盖当前有效规则
+- systemd 服务和自动更新 timer
+- dnsproxy 启动和解析健康检查
+- 健康检查成功后才允许接管系统 DNS
+- `/etc/resolv.conf` 普通文件和符号链接备份/恢复
+- 首次原始 DNS 备份不可被普通历史快照覆盖
+- systemd-resolved 停用状态记录与恢复
+- 接管失败自动恢复原始系统 DNS
+- 旧版 `/opt/dnsproxy` 配置自动迁移
+- 保留旧版 Bash 菜单作为兼容入口
+
+## 菜单结构
+
+```text
+ 1) 快速开始 / 一键配置
+ 2) DNS 服务管理
+ 3) 解锁上游管理
+ 4) 在线规则管理
+ 5) 系统 DNS 管理
+ 6) 自动更新与计划任务
+ 7) 测试、诊断与日志
+ 8) 备份与恢复
+ 9) 高级设置
+10) 程序更新与卸载
+ 0) 退出
 ```
 
-内置可选规则分组：
+快速开始按照以下顺序执行：
 
-```txt
-YouTube
-Netflix
-Disney
-TikTok
-Telegram
-OpenAI
-Claude
-Gemini
+```text
+安装 dnsproxy
+  → 配置解锁上游
+  → 多选规则分组
+  → 下载并转换规则
+  → 安装 systemd 服务
+  → 启动并测试 dnsproxy
+  → 健康检查通过
+  → 备份系统 DNS
+  → 接管 /etc/resolv.conf
+  → 二次解析验证
 ```
 
-规则链接会自动推导为：
+任何关键步骤失败都会停止后续操作，不会把系统 DNS 指向不可用的 dnsproxy。
 
-```txt
-https://raw.githubusercontent.com/blackmatrix7/ios_rule_script/refs/heads/master/rule/Clash/<分组名>/<分组名>.list
+## 常用命令
+
+```bash
+# 状态和诊断
+sudo dnsproxy-unlock status
+sudo dnsproxy-unlock status --json
+sudo dnsproxy-unlock doctor
+
+# 一键应用
+sudo dnsproxy-unlock apply
+sudo dnsproxy-unlock apply --no-takeover
+
+# dnsproxy 二进制
+sudo dnsproxy-unlock dnsproxy install
+sudo dnsproxy-unlock dnsproxy update
+sudo dnsproxy-unlock dnsproxy version
+sudo dnsproxy-unlock dnsproxy rollback
+
+# 规则
+sudo dnsproxy-unlock rules list
+sudo dnsproxy-unlock rules update
+sudo dnsproxy-unlock rules add-builtin my-upstream YouTube Netflix OpenAI
+sudo dnsproxy-unlock rules add MyGroup https://example.com/rules.list my-upstream
+sudo dnsproxy-unlock rules add Netflix my-upstream  # 自动推导 URL
+sudo dnsproxy-unlock rules preview
+sudo dnsproxy-unlock rules ignored
+sudo dnsproxy-unlock rules conflicts
+
+# 上游
+sudo dnsproxy-unlock upstream list
+sudo dnsproxy-unlock upstream add my-upstream https://dns.example/doh custom
+sudo dnsproxy-unlock upstream test https://dns.example/doh
+
+# 服务
+sudo dnsproxy-unlock service install
+sudo dnsproxy-unlock service start
+sudo dnsproxy-unlock service restart
+sudo dnsproxy-unlock service logs --follow
+
+# 系统 DNS
+sudo dnsproxy-unlock dns show
+sudo dnsproxy-unlock dns backup
+sudo dnsproxy-unlock dns takeover
+sudo dnsproxy-unlock dns restore
+sudo dnsproxy-unlock dns fallback
+
+# 自动更新
+sudo dnsproxy-unlock timer enable
+sudo dnsproxy-unlock timer status
+sudo dnsproxy-unlock timer disable
 ```
 
-例如选择 `Netflix` 会自动使用（脚本内部推导，不需要你手填）：
+## 配置与数据目录
 
-```txt
-https://raw.githubusercontent.com/blackmatrix7/ios_rule_script/refs/heads/master/rule/Clash/Netflix/Netflix.list
+```text
+/etc/dnsproxy-unlock/config.json
+/var/lib/dnsproxy-unlock/upstream.txt
+/var/lib/dnsproxy-unlock/ignored-rules.log
+/var/lib/dnsproxy-unlock/rule-conflicts.log
+/var/lib/dnsproxy-unlock/rules/groups/
+/var/lib/dnsproxy-unlock/backups/resolv.conf/
+/usr/local/bin/dnsproxy-unlock
+/usr/local/libexec/dnsproxy/dnsproxy
+/usr/local/libexec/dnsproxy-unlock/legacy.sh
 ```
 
----
+主配置权限为 `0600`，避免包含用户专属地址的 DoH 上游被其他本机用户读取。
 
-## 自定义规则源格式
+## 旧版迁移
 
-规则源配置文件路径：
+首次运行时，如果发现以下旧版文件，会自动导入：
 
-```txt
+```text
+/opt/dnsproxy/config.env
 /opt/dnsproxy/rule-sources.conf
 ```
 
-格式：
-
-```txt
-分组名|规则URL|解锁DNS或DoH上游
-```
-
-示例：
-
-```txt
-YouTube|https://raw.githubusercontent.com/blackmatrix7/ios_rule_script/refs/heads/master/rule/Clash/YouTube/YouTube.list|https://your-unlock-dns/doh
-```
-
-也可以使用普通 DNS IP：
-
-```txt
-YouTube|https://raw.githubusercontent.com/blackmatrix7/ios_rule_script/refs/heads/master/rule/Clash/YouTube/YouTube.list|1.2.3.4:53
-```
-
----
-
-## 规则转换说明
-
-脚本会保留以下规则：
-
-```txt
-DOMAIN,example.com
-DOMAIN-SUFFIX,example.com
-```
-
-转换为：
-
-```txt
-[/example.com/]https://your-unlock-dns/doh
-```
-
-脚本会忽略以下规则：
-
-```txt
-DOMAIN-KEYWORD
-DOMAIN-WILDCARD
-IP-CIDR
-IP-CIDR6
-IP-ASN
-GEOIP
-PROCESS-NAME
-USER-AGENT
-URL-REGEX
-DST-PORT
-```
-
-原因是这些规则不适合直接转换为 dnsproxy 的域名上游分流规则。
-
----
-
-## 生成的 dnsproxy 规则文件
-
-生成后的规则文件路径：
-
-```txt
-/opt/dnsproxy/upstream.txt
-```
-
-示例内容：
-
-```txt
-[/youtube.com/]https://your-unlock-dns/doh
-[/googlevideo.com/]https://your-unlock-dns/doh
-[/ytimg.com/]https://your-unlock-dns/doh
-```
-
----
-
-## dnsproxy 服务
-
-systemd 服务文件：
-
-```txt
-/etc/systemd/system/dnsproxy.service
-```
-
-常用命令：
+也可以手动执行：
 
 ```bash
-sudo systemctl status dnsproxy
-sudo systemctl restart dnsproxy
-sudo systemctl stop dnsproxy
-sudo journalctl -u dnsproxy -f
+sudo dnsproxy-unlock migrate
 ```
 
----
+迁移不会删除旧版目录。Release 压缩包仍包含原来的 `dnsproxy-unlock.sh`，安装器会将它保存为兼容入口。
 
-## 自动更新规则
+## 规则更新安全策略
 
-脚本支持创建 systemd timer 自动更新在线规则。
+每个规则分组会单独缓存转换结果：
 
-在菜单中选择：
+1. 新规则下载并产生至少一条有效域名规则后，才更新该分组缓存。
+2. 某个源下载失败时，沿用该源上一次成功的缓存。
+3. 首次更新失败且没有缓存时，整个更新失败，不覆盖正式规则。
+4. 候选文件规则数为零时，拒绝覆盖正式规则。
+5. 相同域名指向不同上游时，按规则源优先级保留第一条，并写入冲突日志。
 
-```txt
-14. 启用规则自动更新
-```
-
-查看定时器：
+## 自动更新
 
 ```bash
-systemctl list-timers | grep dnsproxy
+sudo dnsproxy-unlock timer enable
 ```
 
-手动更新规则：
+默认每天 04:30 执行，并加入最多 10 分钟随机延迟。配置位于：
+
+```text
+/etc/dnsproxy-unlock/config.json
+```
+
+## GitHub Actions 与 Releases
+
+项目包含两条工作流：
+
+- `CI`：格式、单元测试、race test、vet、Bash 检查和五种架构交叉编译。
+- `Release`：推送 `v*` 标签后，使用 GoReleaser 构建并发布到 GitHub Releases。
+
+发布示例：
 
 ```bash
-sudo /opt/dnsproxy/update-rules.sh
+git tag -a v2.0.0 -m "dnsproxy-unlock v2.0.0"
+git push origin v2.0.0
 ```
 
----
+Release 会包含多架构 tar.gz、`checksums.txt`、SBOM、安装脚本和 GitHub Artifact Attestation。
 
-## 测试解析
-
-脚本内置测试功能：
-
-```txt
-9. 测试域名解析
-```
-
-也可以手动测试：
+## 本地开发
 
 ```bash
-dig youtube.com @127.0.0.1
+go test ./...
+go vet ./...
+go build ./cmd/dnsproxy-unlock
 ```
 
-查看完整结果：
+使用临时根目录进行无特权测试：
 
 ```bash
-dig youtube.com @127.0.0.1
-dig googlevideo.com @127.0.0.1
-dig baidu.com @127.0.0.1
+DNSPROXY_UNLOCK_ROOT=/tmp/dnsproxy-unlock-test go run ./cmd/dnsproxy-unlock status
 ```
-
----
-
-## 系统 DNS 设置
-
-如果希望当前服务器使用 dnsproxy 作为系统 DNS，可以在菜单中选择：
-
-```txt
-7. 应用系统 DNS 到 127.0.0.1
-```
-
-脚本会修改：
-
-```txt
-/etc/resolv.conf
-```
-
-并备份原文件到：
-
-```txt
-/etc/resolv.conf.bak.dnsproxy
-```
-
-恢复 DNS：
-
-```txt
-8. 恢复系统 DNS 备份
-```
-
----
 
 ## 注意事项
 
-### 1. 不要把普通 DNS 当成解锁 DNS
-
-例如：
-
-```txt
-1.1.1.1
-8.8.8.8
-9.9.9.9
-```
-
-这些可以作为普通上游 DNS，但不是解锁 DNS。
-
-要实现解锁，需要填写 DNS 解锁服务商提供的上游地址。
-
----
-
-### 2. 如果 53 端口被占用
-
-可以查看：
-
-```bash
-ss -lntup | grep ':53'
-```
-
-如果被 `systemd-resolved`、`dnsmasq`、`named` 等占用，dnsproxy 可能无法启动。
-
-脚本会在启动时检测并提示处理。
-
----
-
-### 3. Docker 容器不一定自动生效
-
-如果服务运行在 Docker 容器里，容器内的 `127.0.0.1` 不是宿主机。
-
-这种情况下需要额外配置 Docker DNS，或者让 dnsproxy 监听宿主机网桥地址。
-
----
-
-### 4. 不建议直接对公网开放 53 端口
-
-默认监听地址是：
-
-```txt
-127.0.0.1
-```
-
-也就是只允许本机使用。
-
-如果你改成：
-
-```txt
-0.0.0.0
-```
-
-一定要配合防火墙限制来源 IP，避免变成公开 DNS 服务器。
-
----
-
-## 卸载
-
-运行脚本后选择：
-
-```txt
-16. 卸载 dnsproxy
-```
-
-卸载内容包括：
-
-```txt
-/opt/dnsproxy
-/etc/systemd/system/dnsproxy.service
-/etc/systemd/system/dnsproxy-rule-update.service
-/etc/systemd/system/dnsproxy-rule-update.timer
-```
-
-卸载时可以选择是否恢复 `/etc/resolv.conf` 备份。
-
----
+- DNS 解锁不等于代理或 VPN，不能绕过所有地区、账户、IP、DRM 或网络限制。
+- 不建议将 53 端口直接开放到公网。
+- 自定义 DNS 服务商可以看到查询内容并影响解析结果，请确认来源可信。
+- Docker 容器中的 `127.0.0.1` 与宿主机不同，需要额外配置容器 DNS。
+- 修改系统 DNS 前建议先运行 `sudo dnsproxy-unlock doctor`。
 
 ## 免责声明
 
-本项目仅用于 DNS 分流和自用网络解析配置。
-
-请确保你使用的 DNS / DoH 上游来源可信。
-
-DNS 解锁效果取决于你使用的解锁服务商，本脚本不提供任何解锁 DNS 服务。
+本项目仅用于自用 DNS 分流和网络解析配置。请遵守所在地法律法规和所使用服务的条款。

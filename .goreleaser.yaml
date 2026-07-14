@@ -1,0 +1,71 @@
+version: 2
+
+project_name: dnsproxy-unlock
+
+before:
+  hooks:
+    - go test ./...
+
+builds:
+  - id: dnsproxy-unlock
+    main: ./cmd/dnsproxy-unlock
+    binary: dnsproxy-unlock
+    env:
+      - CGO_ENABLED=0
+    goos:
+      - linux
+    goarch:
+      - amd64
+      - arm64
+      - "386"
+      - arm
+    goarm:
+      - "6"
+      - "7"
+    flags:
+      - -trimpath
+    ldflags:
+      - >-
+        -s -w
+        -X github.com/pjy02/dnsproxy-unlock/internal/version.Version={{.Version}}
+        -X github.com/pjy02/dnsproxy-unlock/internal/version.Commit={{.Commit}}
+        -X github.com/pjy02/dnsproxy-unlock/internal/version.Date={{.Date}}
+
+archives:
+  - id: default
+    formats:
+      - tar.gz
+    name_template: >-
+      {{ .ProjectName }}_{{ .Version }}_{{ .Os }}_
+      {{- if eq .Arch "arm" }}armv{{ .Arm }}{{ else }}{{ .Arch }}{{ end }}
+    files:
+      - README.md
+      - dnsproxy-unlock.sh
+
+checksum:
+  name_template: checksums.txt
+  algorithm: sha256
+
+sboms:
+  - artifacts: archive
+
+changelog:
+  sort: asc
+  filters:
+    exclude:
+      - "^docs:"
+      - "^test:"
+      - "^ci:"
+      - "^chore:"
+
+release:
+  github:
+    owner: pjy02
+    name: dnsproxy-unlock
+  prerelease: auto
+  mode: replace
+  header: |
+    ## dnsproxy-unlock {{ .Tag }}
+
+    请使用 `checksums.txt` 验证下载文件，或使用项目一键安装脚本。
+
