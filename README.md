@@ -33,8 +33,12 @@ wget -qO- https://raw.githubusercontent.com/pjy02/dnsproxy-unlock/main/install.s
 安装完成后运行：
 
 ```bash
+sudo dns
+# 完整命令仍然可用
 sudo dnsproxy-unlock
 ```
+
+安装器会安全创建 `/usr/local/bin/dns` 快捷命令；如果该路径已经属于其他程序，则不会覆盖，并提示继续使用 `dnsproxy-unlock`。
 
 ## 系统要求
 
@@ -169,6 +173,7 @@ sudo dnsproxy-unlock timer disable
 /var/lib/dnsproxy-unlock/rules/groups/
 /var/lib/dnsproxy-unlock/backups/resolv.conf/
 /usr/local/bin/dnsproxy-unlock
+/usr/local/bin/dns -> /usr/local/bin/dnsproxy-unlock
 /usr/local/libexec/dnsproxy/dnsproxy
 /usr/local/libexec/dnsproxy-unlock/legacy.sh
 ```

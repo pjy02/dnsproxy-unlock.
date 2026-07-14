@@ -3,7 +3,9 @@ package ui
 import (
 	"bufio"
 	"context"
+	"errors"
 	"fmt"
+	"io"
 	"net"
 	"os"
 	"os/exec"
@@ -30,9 +32,11 @@ const (
 )
 
 type UI struct {
-	App     *app.App
-	Reader  *bufio.Reader
-	NoColor bool
+	App      *app.App
+	Reader   *bufio.Reader
+	NoColor  bool
+	closed   bool
+	rendered bool
 }
 
 func New(a *app.App) *UI {
@@ -41,8 +45,12 @@ func New(a *app.App) *UI {
 
 func (u *UI) Run(ctx context.Context) error {
 	for {
+		if u.closed {
+			return nil
+		}
+		status, statusErr := u.App.Status(ctx)
 		u.clear()
-		u.dashboard(ctx)
+		u.dashboard(status, statusErr)
 		fmt.Println()
 		u.box("主菜单", []string{
 			" 1) 快速开始 / 一键配置",
@@ -58,6 +66,9 @@ func (u *UI) Run(ctx context.Context) error {
 			" 0) 退出",
 		})
 		choice := u.ask("请选择")
+		if u.closed {
+			return nil
+		}
 		switch choice {
 		case "1":
 			u.quickSetup(ctx)
@@ -88,8 +99,7 @@ func (u *UI) Run(ctx context.Context) error {
 	}
 }
 
-func (u *UI) dashboard(ctx context.Context) {
-	status, err := u.App.Status(ctx)
+func (u *UI) dashboard(status app.Status, err error) {
 	fmt.Println(u.color(cyan+bold, "╔"+strings.Repeat("═", 58)+"╗"))
 	fmt.Println(u.color(cyan+bold, "║") + centerVisible("AdGuard dnsproxy · DNS 分流解锁管理工具 v2", 58) + u.color(cyan+bold, "║"))
 	fmt.Println(u.color(cyan+bold, "╠"+strings.Repeat("═", 58)+"╣"))
@@ -165,6 +175,9 @@ func (u *UI) quickSetup(ctx context.Context) {
 
 func (u *UI) serviceMenu(ctx context.Context) {
 	for {
+		if u.closed {
+			return
+		}
 		u.clear()
 		u.title("DNS 服务管理")
 		fmt.Println("1) 安装 / 更新 dnsproxy")
@@ -175,6 +188,9 @@ func (u *UI) serviceMenu(ctx context.Context) {
 		fmt.Println("6) 查看服务状态")
 		fmt.Println("0) 返回")
 		choice := u.ask("请选择")
+		if u.closed {
+			return
+		}
 		switch choice {
 		case "1":
 			ver, err := u.App.InstallDNSProxy(ctx, false)
@@ -209,6 +225,9 @@ func (u *UI) serviceMenu(ctx context.Context) {
 
 func (u *UI) upstreamMenu(ctx context.Context) {
 	for {
+		if u.closed {
+			return
+		}
 		u.clear()
 		u.title("解锁上游管理")
 		u.printUpstreams()
@@ -220,6 +239,9 @@ func (u *UI) upstreamMenu(ctx context.Context) {
 		fmt.Println("6) 配置普通默认 DNS / Bootstrap")
 		fmt.Println("0) 返回")
 		choice := u.ask("请选择")
+		if u.closed {
+			return
+		}
 		switch choice {
 		case "1":
 			name, address := u.ask("名称"), u.ask("上游地址")
@@ -269,6 +291,9 @@ func (u *UI) upstreamMenu(ctx context.Context) {
 
 func (u *UI) rulesMenu(ctx context.Context) {
 	for {
+		if u.closed {
+			return
+		}
 		u.clear()
 		u.title("在线规则管理")
 		u.printRules()
@@ -281,7 +306,11 @@ func (u *UI) rulesMenu(ctx context.Context) {
 		fmt.Println("7) 查看忽略规则")
 		fmt.Println("8) 查看规则冲突")
 		fmt.Println("0) 返回")
-		switch u.ask("请选择") {
+		choice := u.ask("请选择")
+		if u.closed {
+			return
+		}
+		switch choice {
 		case "1":
 			names := u.selectBuiltinRules()
 			u.result(u.App.AddBuiltinRules(names, u.ask("使用的上游 ID")), "内置分组已保存")
@@ -315,6 +344,9 @@ func (u *UI) rulesMenu(ctx context.Context) {
 
 func (u *UI) dnsMenu(ctx context.Context) {
 	for {
+		if u.closed {
+			return
+		}
 		u.clear()
 		u.title("系统 DNS 管理")
 		if content, link, err := u.App.SystemDNS.Current(); err == nil {
@@ -333,6 +365,9 @@ func (u *UI) dnsMenu(ctx context.Context) {
 		fmt.Println("8) 启用 systemd-resolved")
 		fmt.Println("0) 返回")
 		choice := u.ask("请选择")
+		if u.closed {
+			return
+		}
 		switch choice {
 		case "1":
 			cfg, err := u.App.Config()
@@ -648,7 +683,13 @@ func (u *UI) state(ok bool, yes, no string) string {
 
 func (u *UI) ask(prompt string) string {
 	fmt.Printf("%s: ", prompt)
-	value, _ := u.Reader.ReadString('\n')
+	value, err := u.Reader.ReadString('\n')
+	if err != nil && value == "" {
+		u.closed = true
+		if errors.Is(err, io.EOF) {
+			fmt.Println()
+		}
+	}
 	return strings.TrimSpace(value)
 }
 
@@ -658,6 +699,9 @@ func (u *UI) confirm(prompt string, defaultYes bool) bool {
 		suffix = "[Y/n]"
 	}
 	answer := strings.ToLower(u.ask(prompt + " " + suffix))
+	if u.closed {
+		return false
+	}
 	if answer == "" {
 		return defaultYes
 	}
@@ -682,13 +726,23 @@ func (u *UI) err(value string)  { fmt.Println(u.color(red, "✗ "+value)) }
 
 func (u *UI) pause() {
 	fmt.Print("\n按回车继续...")
-	_, _ = u.Reader.ReadString('\n')
+	_, err := u.Reader.ReadString('\n')
+	if err != nil {
+		u.closed = true
+		if errors.Is(err, io.EOF) {
+			fmt.Println()
+		}
+	}
 }
 
 func (u *UI) clear() {
-	if os.Getenv("TERM") != "dumb" {
-		fmt.Print("\033[2J\033[H")
+	if os.Getenv("TERM") == "dumb" || os.Getenv("NO_CLEAR") != "" {
+		return
 	}
+	if u.rendered {
+		fmt.Print("\033[H\033[J")
+	}
+	u.rendered = true
 }
 
 func (u *UI) color(code, value string) string {

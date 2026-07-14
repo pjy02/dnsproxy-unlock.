@@ -3,6 +3,7 @@ set -Eeuo pipefail
 
 REPO="pjy02/dnsproxy-unlock"
 INSTALL_PATH="/usr/local/bin/dnsproxy-unlock"
+ALIAS_PATH="/usr/local/bin/dns"
 LEGACY_PATH="/usr/local/libexec/dnsproxy-unlock/legacy.sh"
 VERSION=""
 NO_SETUP="false"
@@ -195,11 +196,35 @@ if ! "$INSTALL_PATH" migrate; then
   exit 1
 fi
 
+DNS_ALIAS_READY="false"
+if [[ -e "$ALIAS_PATH" && ! -L "$ALIAS_PATH" ]]; then
+  echo "警告：${ALIAS_PATH} 已存在且不是符号链接，没有覆盖；请继续使用 dnsproxy-unlock。" >&2
+elif [[ -L "$ALIAS_PATH" && "$(readlink "$ALIAS_PATH")" != "$INSTALL_PATH" ]]; then
+  echo "警告：${ALIAS_PATH} 已指向其他程序，没有覆盖；请继续使用 dnsproxy-unlock。" >&2
+else
+  ln -sfn "$INSTALL_PATH" "$ALIAS_PATH"
+  DNS_ALIAS_READY="true"
+fi
+
 echo "[5/5] 安装完成"
 "$INSTALL_PATH" version
+if [[ "$DNS_ALIAS_READY" == "true" ]]; then
+  echo "快捷命令已安装：sudo dns"
+fi
 if [[ "$NO_SETUP" == "true" ]]; then
-  echo "运行 sudo dnsproxy-unlock 打开管理菜单。"
+  if [[ "$DNS_ALIAS_READY" == "true" ]]; then
+    echo "运行 sudo dns 打开管理菜单（也可使用 sudo dnsproxy-unlock）。"
+  else
+    echo "运行 sudo dnsproxy-unlock 打开管理菜单。"
+  fi
   exit 0
 fi
 
-exec "$INSTALL_PATH"
+if [[ -t 0 ]]; then
+  exec "$INSTALL_PATH"
+fi
+if [[ -r /dev/tty && -w /dev/tty ]]; then
+  exec "$INSTALL_PATH" </dev/tty
+fi
+
+echo "未检测到交互式终端，已跳过菜单启动。稍后运行 sudo dns 即可进入。"
